@@ -129,7 +129,9 @@ pub fn check(root: &Path, json: bool, cargo: Option<Vec<String>>) -> Result<i32,
         out.push(f);
     }
     let crates = budget::crates(root);
-    let planned: Vec<&Scenario> = w.scenarios.iter().filter(|s| !s.plan.is_empty() && w.board.get(&s.id).state != "done").collect();
+    // a scenario done holds no budget: done on this board, or by its @done tag (a fresh checkout, such as L0's
+    // copy of what lands, has an empty board, and the feature file says what main has done)
+    let planned: Vec<&Scenario> = w.scenarios.iter().filter(|s| !s.plan.is_empty() && w.board.get(&s.id).state != "done" && !s.tags.iter().any(|t| t == "@done")).collect();
     for o in budget::check(&crates, &planned) {
         out.push(Finding::at(Level::Error, "size", o.what, &o.file, root, o.line));
     }
