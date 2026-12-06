@@ -44,8 +44,13 @@ pub fn crates(root: &Path) -> Vec<Crate> {
     out.sort_by_key(|c| std::cmp::Reverse(c.dir.components().count()));
     for f in rs {
         if let Some(c) = out.iter_mut().find(|c| f.starts_with(&c.dir)) {
-            let n = std::fs::read_to_string(&f).map(|s| s.lines().count()).unwrap_or(0);
             let rel = f.strip_prefix(&c.dir).unwrap().to_string_lossy().into_owned();
+            // a crate's integration tests and benches aren't built into it: they don't count toward its size (raea's
+            // tools/size.sh counts the same way; a test moved out of src/ to keep a crate small was counted again here)
+            if rel.starts_with("tests/") || rel.starts_with("benches/") || rel.starts_with("tests\\") || rel.starts_with("benches\\") {
+                continue;
+            }
+            let n = std::fs::read_to_string(&f).map(|s| s.lines().count()).unwrap_or(0);
             c.files.insert(rel, n);
         }
     }
