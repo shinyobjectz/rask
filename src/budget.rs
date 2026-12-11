@@ -1,12 +1,11 @@
-//! Size limits: a Rust file at most FILE_MAX lines and a crate at most CRATE_MAX lines of its own .rs (a nested
-//! crate's files count for it, not its parent). A plan's rows say what a file grows to; together with what's on disk
-//! they must stay under both limits.
+//! Size limit: a Rust file at most FILE_MAX lines. A plan's rows say what a file grows to; together with what's on
+//! disk they must stay under it. Crates have no limit: raea merges its crates by concept, so a crate is as big as its
+//! concept and only its files are held small (raea's tools/size.sh holds the same rule).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub const FILE_MAX: usize = 500;
-pub const CRATE_MAX: usize = 2000;
 
 #[derive(Debug, Clone)]
 pub struct Crate {
@@ -78,7 +77,7 @@ pub struct Over {
     pub what: String,
 }
 
-/// Files and crates over a limit today, and plan rows that would put them over
+/// Files over the limit today, and plan rows that would put them over
 pub fn check(crates: &[Crate], plans: &[&crate::spec::Scenario]) -> Vec<Over> {
     let mut out = vec![];
     for c in crates {
@@ -87,28 +86,10 @@ pub fn check(crates: &[Crate], plans: &[&crate::spec::Scenario]) -> Vec<Over> {
                 out.push(Over { file: c.dir.join(f), line: 1, what: format!("{f} is {n} lines, over the file limit of {FILE_MAX}") });
             }
         }
-        // the crate as its plans leave it: each planned file at its budget, the rest as they are
-        let mut planned = c.files.clone();
-        let mut by: Vec<String> = vec![];
         for s in plans {
-            for r in s.plan.iter().filter(|r| r.krate == c.name) {
-                if r.lines > FILE_MAX {
-                    out.push(Over { file: s.file.clone(), line: s.line, what: format!("{} plans {} at {} lines, over the file limit of {FILE_MAX}", s.id, r.file, r.lines) });
-                }
-                // a row names its file from the project root (runtime/x/src/lib.rs), the crate keys it from its own dir
-                let key = planned.keys().find(|k| r.file == **k || r.file.ends_with(&format!("/{k}"))).cloned().unwrap_or_else(|| r.file.clone());
-                let now = planned.get(&key).copied().unwrap_or(0);
-                planned.insert(key, now.max(r.lines));
-                by.push(s.id.clone());
+            for r in s.plan.iter().filter(|r| r.krate == c.name && r.lines > FILE_MAX) {
+                out.push(Over { file: s.file.clone(), line: s.line, what: format!("{} plans {} at {} lines, over the file limit of {FILE_MAX}", s.id, r.file, r.lines) });
             }
-        }
-        let total: usize = planned.values().sum();
-        let lib = c.dir.join(if c.files.contains_key("src/lib.rs") { "src/lib.rs" } else { "src/main.rs" });
-        if c.lines() > CRATE_MAX {
-            out.push(Over { file: lib.clone(), line: 1, what: format!("crate {} is {} lines, over the crate limit of {CRATE_MAX}", c.name, c.lines()) });
-        } else if total > CRATE_MAX {
-            by.dedup();
-            out.push(Over { file: lib, line: 1, what: format!("crate {} would be {total} lines with {}'s plan, over the crate limit of {CRATE_MAX}: split it first", c.name, by.join(", ")) });
         }
     }
     out

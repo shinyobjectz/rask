@@ -9,7 +9,7 @@
 //! ```
 //!
 //! `lines` is the file's budget once the scenario is done; the planner refuses a plan that puts a file over the file
-//! limit or a crate over the crate limit.
+//! limit.
 
 use std::path::{Path, PathBuf};
 
